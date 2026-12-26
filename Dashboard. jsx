@@ -1,0 +1,132 @@
+import React from "react";
+import {
+  LayoutDashboard, Megaphone, BookOpen, CalendarDays,
+  FileText, Users, MessageSquare, Settings, LogOut,
+  Bell, GraduationCap, Menu
+} from "lucide-react";
+
+export default function Dashboard({ profile, onLogout }) {
+  const name = profile?.name || "Student";
+  const college = profile?.collegeName || "My College";
+
+  const services = [
+    { name: "Notices", icon: Megaphone, color: "#2563eb" },
+    { name: "Assignments", icon: BookOpen, color: "#16a34a" },
+    { name: "Timetables", icon: CalendarDays, color: "#9333ea" },
+    { name: "Notes & Documents", icon: FileText, color: "#ea580c" },
+    { name: "College Members", icon: Users, color: "#0891b2" },
+    { name: "Messages", icon: MessageSquare, color: "#db2777" }
+  ];
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: "#f4f7fb",
+      color: "#172033",
+      fontFamily: "Arial, sans-serif"
+    }}>
+      <header style={{
+        background: "#102b52",
+        color: "white",
+        padding: "18px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between"
+      }}>
+        <div style={{display:"flex", alignItems:"center", gap:10}}>
+          <GraduationCap size={30}/>
+          <div>
+            <strong style={{fontSize:20}}>COLLIVERSITY</strong>
+            <div style={{fontSize:11, opacity:.8}}>College Management System</div>
+          </div>
+        </div>
+        <Bell size={23}/>
+      </header>
+
+      <main style={{padding:20, maxWidth:1100, margin:"auto"}}>
+        <div style={{
+          background:"#173e70",
+          color:"white",
+          padding:24,
+          borderRadius:16,
+          marginBottom:22
+        }}>
+          <p style={{margin:0, opacity:.8}}>Welcome back,</p>
+          <h2 style={{margin:"8px 0"}}>{name}</h2>
+          <p style={{margin:0}}>{college}</p>
+        </div>
+
+        <h3>Dashboard Overview</h3>
+
+        <div style={{
+          display:"grid",
+          gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",
+          gap:14,
+          marginBottom:28
+        }}>
+          {[
+            ["Notices",Megaphone],
+            ["Assignments",BookOpen],
+            ["Timetable",CalendarDays],
+            ["Members",Users]
+          ].map(([label,Icon]) => (
+            <div key={label} style={{
+              background:"white",
+              padding:20,
+              borderRadius:14,
+              boxShadow:"0 2px 12px #0000000a"
+            }}>
+              <Icon size={25} color="#2563eb"/>
+              <h3 style={{marginBottom:0}}>{label}</h3>
+              <small style={{color:"#64748b"}}>View information</small>
+            </div>
+          ))}
+        </div>
+
+        <h3>Main Services</h3>
+
+        <div style={{
+          display:"grid",
+          gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",
+          gap:14
+        }}>
+          {services.map(item => {
+            const Icon = item.icon;
+            return (
+              <button key={item.name}
+                onClick={() => alert(item.name + " coming soon")}
+                style={{
+                  background:"white",
+                  border:"1px solid #e5eaf1",
+                  borderRadius:14,
+                  padding:22,
+                  textAlign:"left",
+                  cursor:"pointer",
+                  color:"#172033"
+                }}>
+                <Icon size={28} color={item.color}/>
+                <div style={{fontWeight:700, marginTop:12}}>
+                  {item.name}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <button onClick={onLogout} style={{
+          marginTop:28,
+          padding:"12px 20px",
+          border:0,
+          borderRadius:10,
+          background:"#dc2626",
+          color:"white",
+          display:"flex",
+          alignItems:"center",
+          gap:8
+        }}>
+          <LogOut size={18}/> Logout
+        </button>
+      </main>
+    </div>
+  );
+}
