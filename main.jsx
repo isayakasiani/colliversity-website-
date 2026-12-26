@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import {
   Bell, BookOpen, CalendarDays, ClipboardList, Download,
   LayoutDashboard, LogOut, Menu, Search, Settings, Users,
-  X, ArrowRight, ShieldCheck, FileText, Plus, ChevronRight
+  X, ArrowRight, ShieldCheck, FileText, Plus, ChevronRight,
+  MessageSquare
 } from 'lucide-react';
 
 import './style.css';
@@ -27,7 +28,8 @@ const nav = [
   ['Assignments', ClipboardList],
   ['Timetables', CalendarDays],
   ['Notes & Documents', BookOpen],
-  ['College Members', Users]
+  ['College Members', Users],
+  ['Messages', MessageSquare]
 ];
 
 function App() {
@@ -58,7 +60,6 @@ function App() {
     profile?.role
   );
 
-  // Load active colleges
   useEffect(() => {
     async function loadColleges() {
       try {
@@ -83,7 +84,6 @@ function App() {
     loadColleges();
   }, []);
 
-  // Monitor Firebase login
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async currentUser => {
       setUser(currentUser);
@@ -115,7 +115,6 @@ function App() {
     return () => unsubscribe();
   }, []);
 
-  // Registration
   async function handleRegister(e) {
     e.preventDefault();
     setError('');
@@ -183,7 +182,6 @@ function App() {
     setBusy(false);
   }
 
-  // Login
   async function handleLogin(e) {
     e.preventDefault();
     setError('');
@@ -250,7 +248,6 @@ function App() {
     </div>;
   }
 
-  // Login and registration screen
   if (!user || !profile) {
     return (
       <div className="overlay">
@@ -334,24 +331,14 @@ function App() {
               required
             />
 
-            <button
-              className="primary full"
-              type="submit"
-              disabled={busy}
-            >
-              {busy
-                ? 'Please wait...'
-                : registerMode
-                  ? 'Create account'
-                  : 'Sign in'}
+            <button className="primary full" type="submit" disabled={busy}>
+              {busy ? 'Please wait...' : registerMode ? 'Create account' : 'Sign in'}
               <ArrowRight size={17}/>
             </button>
           </form>
 
           <p style={{ marginTop: 18 }}>
-            {registerMode
-              ? 'Already have an account?'
-              : "Don't have an account?"}
+            {registerMode ? 'Already have an account?' : "Don't have an account?"}
             {' '}
             <button
               type="button"
@@ -506,7 +493,7 @@ function App() {
                   </button>
                 </div>
               </div>
-              <img src="/campus-hero.jpg"/>
+              <img src="/campus-hero.jpg" alt="Campus"/>
             </section>
 
             <div className="sectionhead">
@@ -535,6 +522,49 @@ function App() {
                 <div><small>My role</small><strong className="rolevalue">{displayRole}</strong></div>
               </div>
             </div>
+
+            <section style={{ marginBottom: 28 }}>
+              <div className="sectionhead">
+                <div>
+                  <h2>Main Services</h2>
+                  <p>Access your college services.</p>
+                </div>
+              </div>
+
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
+                gap: 14
+              }}>
+                {[
+                  ['Notices', Bell],
+                  ['Assignments', ClipboardList],
+                  ['Timetables', CalendarDays],
+                  ['Notes & Documents', BookOpen],
+                  ['College Members', Users],
+                  ['Messages', MessageSquare]
+                ].map(([label, Icon]) => (
+                  <button
+                    key={label}
+                    onClick={() => setPage(label)}
+                    style={{
+                      background: '#fff',
+                      border: '1px solid #e5eaf1',
+                      borderRadius: 14,
+                      padding: 20,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                      color: '#172033'
+                    }}
+                  >
+                    <Icon size={26} color="#2563eb"/>
+                    <div style={{ fontWeight: 700, marginTop: 12 }}>
+                      {label}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
 
             <div className="contentgrid">
               <section className="panel">
