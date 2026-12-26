@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Bell, BookOpen, CalendarDays, ClipboardList, Download,
-  LayoutDashboard, LogOut, Menu, Search, Settings, Users,
-  X, ArrowRight, ShieldCheck, FileText, Plus, ChevronRight,
-  MessageSquare
+  Bell, BookOpen, CalendarDays, ClipboardList,
+  LayoutDashboard, LogOut, Menu, Search, Settings,
+  Users, X, ArrowRight, ShieldCheck, FileText,
+  Plus, ChevronRight, MessageSquare
 } from 'lucide-react';
 
 import './style.css';
@@ -19,7 +19,7 @@ import {
 
 import {
   collection, getDocs, query, where,
-  doc, getDoc, setDoc, serverTimestamp
+  doc, getDoc, setDoc, addDoc, serverTimestamp
 } from 'firebase/firestore';
 
 const nav = [
@@ -52,61 +52,51 @@ function App() {
 
   const [notices, setNotices] = useState([]);
   const [assignments, setAssignments] = useState([]);
-
   const [showAdd, setShowAdd] = useState(false);
   const [draft, setDraft] = useState('');
+  const [draftBody, setDraftBody] = useState('');
 
-  const isStaff = ['Lecturer', 'CR', 'College Admin'].includes(
-    profile?.role
-  );
+  const isStaff = ['Lecturer', 'CR', 'College Admin'].includes(profile?.role);
 
+  // Load active colleges
   useEffect(() => {
     async function loadColleges() {
       try {
         const snapshot = await getDocs(
-          query(
-            collection(db, 'colleges'),
-            where('status', '==', 'active')
-          )
+          query(collection(db, 'colleges'), where('status', '==', 'active'))
         );
 
-        const list = snapshot.docs.map(item => ({
+        setColleges(snapshot.docs.map(item => ({
           id: item.id,
           ...item.data()
-        }));
-
-        setColleges(list);
+        })));
       } catch (err) {
-        setError('Imeshindikana kupakia orodha ya vyuo. Tafadhali jaribu tena.');
+        setError('Imeshindikana kupakia orodha ya vyuo.');
       }
     }
 
     loadColleges();
   }, []);
 
+  // Monitor login
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async currentUser => {
       setUser(currentUser);
+      setProfile(null);
 
       if (currentUser) {
         try {
-          const userDoc = await getDoc(
-            doc(db, 'users', currentUser.uid)
-          );
+          const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
 
           if (userDoc.exists()) {
             setProfile(userDoc.data());
           } else {
-            setError('Akaunti haina taarifa kamili. Wasiliana na College Admin.');
+            setError('Akaunti haina taarifa kamili.');
             await signOut(auth);
-            setProfile(null);
           }
         } catch (err) {
           setError('Imeshindikana kupata taarifa za akaunti.');
-          setProfile(null);
         }
-      } else {
-        setProfile(null);
       }
 
       setLoading(false);
@@ -115,6 +105,47 @@ function App() {
     return () => unsubscribe();
   }, []);
 
+  // Load notices and assignments for this college
+  useEffect(() => {
+    if (!user || !profile || profile.status !== 'active') return;
+
+    let cancelled = false;
+
+    async function loadAcademicData() {
+      try {
+        const college = profile.collegeId;
+
+        const [noticeSnapshot, assignmentSnapshot] = await Promise.all([
+          getDocs(collection(db, 'colleges', college, 'notices')),
+          getDocs(collection(db, 'colleges', college, 'assignments'))
+        ]);
+
+        if (!cancelled) {
+          setNotices(noticeSnapshot.docs.map(item => ({
+            id: item.id,
+            ...item.data()
+          })));
+
+          setAssignments(assignmentSnapshot.docs.map(item => ({
+            id: item.id,
+            ...item.data()
+          })));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError('Imeshindikana kupakia Notices na Assignments.');
+        }
+      }
+    }
+
+    loadAcademicData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, profile]);
+
+  // Register
   async function handleRegister(e) {
     e.preventDefault();
     setError('');
@@ -140,40 +171,33 @@ function App() {
 
     try {
       const result = await createUserWithEmailAndPassword(
-        auth,
-        email.trim(),
-        password
+        auth, email.trim(), password
       );
 
-      const accountStatus =
-        role === 'Student' ? 'active' : 'pending';
+      const accountStatus = role === 'Student' ? 'active' : 'pending';
 
       const userData = {
         uid: result.user.uid,
         name: name.trim(),
         email: email.trim().toLowerCase(),
         collegeId: selectedCollege.id,
-        collegeName: selectedCollege.name,
+        collegeName: selectedCollege.name || selectedCollege.collegeName || selectedCollege.id,
         role: role === 'Student' ? 'Student' : 'Pending',
         requestedRole: role,
         status: accountStatus,
         createdAt: serverTimestamp()
       };
 
-      await setDoc(
-        doc(db, 'users', result.user.uid),
-        userData
-      );
-
+      await setDoc(doc(db, 'users', result.user.uid), userData);
       setProfile(userData);
 
     } catch (err) {
       if (err.code === 'auth/email-already-in-use') {
         setError('Email hii tayari imesajiliwa.');
       } else if (err.code === 'auth/invalid-email') {
-        setError('Email uliyoandika si sahihi.');
+        setError('Email si sahihi.');
       } else if (err.code === 'auth/weak-password') {
-        setError('Password ni dhaifu. Tumia angalau herufi 6.');
+        setError('Password lazima iwe na angalau herufi 6.');
       } else {
         setError('Usajili umeshindwa: ' + err.message);
       }
@@ -182,19 +206,16 @@ function App() {
     setBusy(false);
   }
 
+  // Login
   async function handleLogin(e) {
     e.preventDefault();
     setError('');
     setBusy(true);
 
     try {
-      await signInWithEmailAndPassword(
-        auth,
-        email.trim(),
-        password
-      );
+      await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err) {
-      setError('Email au password si sahihi, au akaunti haipatikani.');
+      setError('Email au password si sahihi.');
     }
 
     setBusy(false);
@@ -207,47 +228,78 @@ function App() {
     setName('');
     setCollegeId('');
     setRole('Student');
+    setNotices([]);
+    setAssignments([]);
   }
 
-  function addItem() {
-    if (!draft.trim()) return;
+  // Create notice or assignment in Firestore
+  async function addItem() {
+    if (!draft.trim() || !profile?.collegeId || !isStaff) return;
 
-    if (page === 'Notices') {
-      setNotices([
-        {
-          title: draft,
-          body: 'New notice published.',
-          tag: 'General',
-          date: 'Just now'
-        },
-        ...notices
-      ]);
-    } else {
-      setAssignments([
-        {
-          title: draft,
-          course: 'New course',
-          due: 'To be announced',
-          status: 'Not started'
-        },
-        ...assignments
-      ]);
+    setBusy(true);
+    setError('');
+
+    try {
+      const type = page === 'Notices' ? 'notices' : 'assignments';
+
+      const itemData = page === 'Notices'
+        ? {
+            title: draft.trim(),
+            body: draftBody.trim(),
+            collegeId: profile.collegeId,
+            collegeName: profile.collegeName,
+            createdBy: user.uid,
+            createdByName: profile.name,
+            createdAt: serverTimestamp()
+          }
+        : {
+            title: draft.trim(),
+            description: draftBody.trim(),
+            course: 'General',
+            due: 'To be announced',
+            status: 'Not started',
+            collegeId: profile.collegeId,
+            collegeName: profile.collegeName,
+            createdBy: user.uid,
+            createdByName: profile.name,
+            createdAt: serverTimestamp()
+          };
+
+      const ref = await addDoc(
+        collection(db, 'colleges', profile.collegeId, type),
+        itemData
+      );
+
+      if (page === 'Notices') {
+        setNotices(prev => [{ id: ref.id, ...itemData }, ...prev]);
+      } else {
+        setAssignments(prev => [{ id: ref.id, ...itemData }, ...prev]);
+      }
+
+      setDraft('');
+      setDraftBody('');
+      setShowAdd(false);
+
+    } catch (err) {
+      setError('Imeshindikana kuhifadhi taarifa. Hakikisha Firestore Rules zinaruhusu hatua hii.');
     }
 
-    setDraft('');
-    setShowAdd(false);
+    setBusy(false);
   }
 
   if (loading) {
-    return <div className="overlay">
-      <div className="login">
-        <div className="brandmark">C</div>
-        <h2>COLLIVERSITY</h2>
-        <p>Loading your academic workspace...</p>
+    return (
+      <div className="overlay">
+        <div className="login">
+          <div className="brandmark">C</div>
+          <h2>COLLIVERSITY</h2>
+          <p>Loading your academic workspace...</p>
+        </div>
       </div>
-    </div>;
+    );
   }
 
+  // Login and registration
   if (!user || !profile) {
     return (
       <div className="overlay">
@@ -259,9 +311,7 @@ function App() {
 
           <div className="eyebrow">YOUR CAMPUS, CONNECTED</div>
 
-          <h1>
-            {registerMode ? 'Create your account' : 'Welcome back'}
-          </h1>
+          <h1>{registerMode ? 'Create your account' : 'Welcome back'}</h1>
 
           <p>
             {registerMode
@@ -269,11 +319,7 @@ function App() {
               : 'Sign in to access your academic workspace.'}
           </p>
 
-          {error && (
-            <p style={{ color: '#e05252', fontSize: 13 }}>
-              {error}
-            </p>
-          )}
+          {error && <p style={{ color: '#e05252', fontSize: 13 }}>{error}</p>}
 
           <form onSubmit={registerMode ? handleRegister : handleLogin}>
             {registerMode && (
@@ -301,10 +347,7 @@ function App() {
                 </select>
 
                 <label>Account type</label>
-                <select
-                  value={role}
-                  onChange={e => setRole(e.target.value)}
-                >
+                <select value={role} onChange={e => setRole(e.target.value)}>
                   <option>Student</option>
                   <option>Lecturer</option>
                   <option>CR</option>
@@ -417,6 +460,7 @@ function App() {
               onClick={() => {
                 setPage(label);
                 setMobile(false);
+                setShowAdd(false);
               }}
             >
               <Icon size={18}/>
@@ -439,9 +483,7 @@ function App() {
           </button>
 
           <button className="profile" onClick={handleLogout}>
-            <div className="avatar">
-              {displayName.slice(0, 1).toUpperCase()}
-            </div>
+            <div className="avatar">{displayName.slice(0, 1).toUpperCase()}</div>
             <div>
               <b>{displayName}</b>
               <small>{displayRole}</small>
@@ -471,11 +513,13 @@ function App() {
               />
             </div>
             <button className="bell"><Bell size={19}/></button>
-            <div className="avatar">
-              {displayName.slice(0, 1).toUpperCase()}
-            </div>
+            <div className="avatar">{displayName.slice(0, 1).toUpperCase()}</div>
           </div>
         </header>
+
+        {error && (
+          <p style={{ color: '#dc2626', padding: '0 20px' }}>{error}</p>
+        )}
 
         {page === 'Overview' ? (
           <>
@@ -558,9 +602,7 @@ function App() {
                     }}
                   >
                     <Icon size={26} color="#2563eb"/>
-                    <div style={{ fontWeight: 700, marginTop: 12 }}>
-                      {label}
-                    </div>
+                    <div style={{ fontWeight: 700, marginTop: 12 }}>{label}</div>
                   </button>
                 ))}
               </div>
@@ -573,12 +615,12 @@ function App() {
                   <button className="textbtn" onClick={() => setPage('Notices')}>View all</button>
                 </div>
                 {notices.length === 0 && <p>No notices available yet.</p>}
-                {notices.slice(0, 2).map((n, i) => (
-                  <article className="notice" key={i}>
+                {notices.slice(0, 2).map(n => (
+                  <article className="notice" key={n.id}>
                     <div className="noticeicon"><Bell size={17}/></div>
                     <div className="noticebody">
                       <b>{n.title}</b>
-                      <p>{n.body}</p>
+                      <p>{n.body || n.description}</p>
                     </div>
                   </article>
                 ))}
@@ -590,8 +632,8 @@ function App() {
                   <button className="textbtn" onClick={() => setPage('Assignments')}>View all</button>
                 </div>
                 {assignments.length === 0 && <p>No assignments available yet.</p>}
-                {assignments.slice(0, 3).map((a, i) => (
-                  <article className="assignment" key={i}>
+                {assignments.slice(0, 3).map(a => (
+                  <article className="assignment" key={a.id}>
                     <div className="fileicon"><FileText size={18}/></div>
                     <div className="assignmentbody">
                       <b>{a.title}</b>
@@ -612,12 +654,11 @@ function App() {
                 <p>Your college academic information.</p>
               </div>
 
-              {isStaff &&
-                (page === 'Notices' || page === 'Assignments') && (
-                  <button className="primary" onClick={() => setShowAdd(true)}>
-                    <Plus size={17}/> Create
-                  </button>
-                )}
+              {isStaff && (page === 'Notices' || page === 'Assignments') && (
+                <button className="primary" onClick={() => setShowAdd(true)}>
+                  <Plus size={17}/> Create
+                </button>
+              )}
             </div>
 
             {showAdd && (
@@ -627,30 +668,47 @@ function App() {
                   value={draft}
                   onChange={e => setDraft(e.target.value)}
                 />
-                <button className="primary" onClick={addItem}>Add</button>
-                <button className="ghost" onClick={() => setShowAdd(false)}>Cancel</button>
+                <textarea
+                  placeholder="Enter details or description"
+                  value={draftBody}
+                  onChange={e => setDraftBody(e.target.value)}
+                />
+                <button className="primary" onClick={addItem} disabled={busy}>
+                  {busy ? 'Saving...' : 'Publish'}
+                </button>
+                <button className="ghost" onClick={() => setShowAdd(false)}>
+                  Cancel
+                </button>
               </div>
             )}
 
-            {page === 'Notices' && notices.map((n, i) => (
-              <article className="wideitem" key={i}>
-                <div className="noticeicon"><Bell/></div>
-                <div className="noticebody">
-                  <b>{n.title}</b>
-                  <p>{n.body}</p>
-                </div>
-              </article>
-            ))}
+            {page === 'Notices' && (
+              notices.length === 0
+                ? <p>No notices available yet.</p>
+                : notices.map(n => (
+                    <article className="wideitem" key={n.id}>
+                      <div className="noticeicon"><Bell/></div>
+                      <div className="noticebody">
+                        <b>{n.title}</b>
+                        <p>{n.body}</p>
+                      </div>
+                    </article>
+                  ))
+            )}
 
-            {page === 'Assignments' && assignments.map((a, i) => (
-              <article className="wideitem" key={i}>
-                <div className="fileicon"><FileText/></div>
-                <div className="noticebody">
-                  <b>{a.title}</b>
-                  <p>{a.course} · Due {a.due}</p>
-                </div>
-              </article>
-            ))}
+            {page === 'Assignments' && (
+              assignments.length === 0
+                ? <p>No assignments available yet.</p>
+                : assignments.map(a => (
+                    <article className="wideitem" key={a.id}>
+                      <div className="fileicon"><FileText/></div>
+                      <div className="noticebody">
+                        <b>{a.title}</b>
+                        <p>{a.description || a.course} · Due {a.due}</p>
+                      </div>
+                    </article>
+                  ))
+            )}
 
             {!['Notices', 'Assignments'].includes(page) && (
               <div className="empty">
